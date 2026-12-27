@@ -47,6 +47,10 @@ LANGS = {
         "done_fixsum": "Checksum corrected.",
         "done_edit": "{n} bytes changed. Checksum corrected.",
         "done_dtc": "{n} fault codes removed. Checksum corrected.",
+        "recommended": "recommended",
+        "not_available": "not found in this file",
+        "already_ok": "already correct",
+        "hint": "Pick an action above. The result is saved as a new file next to the original, with the checksum corrected. The original file is never changed.",
     },
     "Română": {
         "_native": "Română",
@@ -79,6 +83,10 @@ LANGS = {
         "done_fixsum": "Checksum corectat.",
         "done_edit": "{n} octeți schimbați. Checksum corectat.",
         "done_dtc": "{n} coduri de eroare șterse. Checksum corectat.",
+        "recommended": "recomandat",
+        "not_available": "negăsit în fișier",
+        "already_ok": "deja corect",
+        "hint": "Alege o acțiune de mai sus. Rezultatul se salvează ca fișier nou lângă original, cu checksum-ul corectat. Originalul nu se modifică.",
     },
     "Deutsch": {
         "_native": "Deutsch",
@@ -111,6 +119,10 @@ LANGS = {
         "done_fixsum": "Prüfsumme korrigiert.",
         "done_edit": "{n} Bytes geändert. Prüfsumme korrigiert.",
         "done_dtc": "{n} Fehlercodes entfernt. Prüfsumme korrigiert.",
+        "recommended": "empfohlen",
+        "not_available": "in dieser Datei nicht gefunden",
+        "already_ok": "bereits korrekt",
+        "hint": "Wähle oben eine Aktion. Das Ergebnis wird als neue Datei neben dem Original gespeichert, mit korrigierter Prüfsumme. Das Original bleibt unverändert.",
     },
     "Italiano": {
         "_native": "Italiano",
@@ -143,6 +155,10 @@ LANGS = {
         "done_fixsum": "Checksum corretto.",
         "done_edit": "{n} byte cambiati. Checksum corretto.",
         "done_dtc": "{n} codici errore rimossi. Checksum corretto.",
+        "recommended": "consigliato",
+        "not_available": "non trovato nel file",
+        "already_ok": "già corretto",
+        "hint": "Scegli un'azione qui sopra. Il risultato è salvato come nuovo file accanto all'originale, con il checksum corretto. L'originale non viene modificato.",
     },
     "Français": {
         "_native": "Français",
@@ -175,6 +191,10 @@ LANGS = {
         "done_fixsum": "Somme de contrôle corrigée.",
         "done_edit": "{n} octets modifiés. Somme de contrôle corrigée.",
         "done_dtc": "{n} codes défaut supprimés. Somme de contrôle corrigée.",
+        "recommended": "recommandé",
+        "not_available": "absent de ce fichier",
+        "already_ok": "déjà correct",
+        "hint": "Choisissez une action ci-dessus. Le résultat est enregistré comme nouveau fichier à côté de l'original, somme de contrôle corrigée. L'original n'est pas modifié.",
     },
     "Español": {
         "_native": "Español",
@@ -207,6 +227,10 @@ LANGS = {
         "done_fixsum": "Checksum corregido.",
         "done_edit": "{n} bytes cambiados. Checksum corregido.",
         "done_dtc": "{n} códigos de avería eliminados. Checksum corregido.",
+        "recommended": "recomendado",
+        "not_available": "no está en este archivo",
+        "already_ok": "ya correcto",
+        "hint": "Elige una acción arriba. El resultado se guarda como un archivo nuevo junto al original, con el checksum corregido. El original no se modifica.",
     },
 }
 
@@ -249,69 +273,175 @@ def _free_path(src, tag):
     return cand
 
 
+# Palette: fixed colors, never inherited from the OS theme.
+BG = "#16171a"; HEADER = "#1b1d21"; CARD = "#1e2024"; CARD_HOVER = "#24272d"
+BORDER = "#2c2f36"; TEXT = "#e8e9ec"; MUTED = "#9aa0a8"; FAINT = "#6b7078"
+ACCENT = "#f5a623"; ACCENT_HOVER = "#ffbf3f"; ACCENT_TEXT = "#1a1205"
+GREEN = "#3ecf8e"; FOOT_BG = "#1a1412"; FOOT_TEXT = "#d98a6a"
+PANEL = "#17191d"; DIM_CARD = "#191b1e"
+
+
+def _asset(name):
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    for cand in (os.path.join(base, name), os.path.join(base, "assets", name)):
+        if os.path.exists(cand):
+            return cand
+    return None
+
+
 class App:
+    FONT = "Helvetica"
+
     def __init__(self, root):
         self.root = root
         self.path = None
         self.data = b""
         self.lang = "English"
         self.adv = tk.BooleanVar(value=False)
+        root.configure(bg=BG)
+        try:
+            root.geometry("920x660")
+        except tk.TclError:
+            pass
 
-        top = ttk.Frame(root, padding=10)
-        top.pack(fill="x")
-        self.open_btn = ttk.Button(top, text="", command=self.open_file)
-        self.open_btn.pack(side="left")
-        self.lang_lbl = ttk.Label(top, text="")
-        self.lang_lbl.pack(side="left", padx=(16, 4))
-        self.lang_box = ttk.Combobox(top, state="readonly", width=12,
-                                     values=[LANGS[k]["_native"] for k in LANGS])
-        self.lang_box.set(LANGS[self.lang]["_native"])
-        self.lang_box.bind("<<ComboboxSelected>>", self.on_lang)
-        self.lang_box.pack(side="left")
-        self.adv_chk = ttk.Checkbutton(top, text="", variable=self.adv, command=self.refresh)
-        self.adv_chk.pack(side="right")
+        self.f_h1 = (self.FONT, 22, "bold")
+        self.f_title = (self.FONT, 16, "bold")
+        self.f_body = (self.FONT, 13)
+        self.f_small = (self.FONT, 12)
+        self.f_card = (self.FONT, 15, "bold")
 
-        self.summary = tk.Text(root, height=12, width=74, wrap="word", state="disabled",
-                               relief="flat", background="#f4f4f4")
-        self.summary.pack(fill="both", expand=True, padx=10)
+        # header
+        header = tk.Frame(root, bg=HEADER)
+        header.pack(fill="x")
+        bar = tk.Frame(header, bg=HEADER)
+        bar.pack(fill="x", padx=20, pady=14)
+        self._logo = self._logo_img()
+        if self._logo is not None:
+            tk.Label(bar, image=self._logo, bg=HEADER).pack(side="left", padx=(0, 10))
+        tk.Label(bar, text="ecu", bg=HEADER, fg=TEXT, font=self.f_h1).pack(side="left")
+        tk.Label(bar, text="kit", bg=HEADER, fg=ACCENT, font=self.f_h1).pack(side="left")
+        self.lang_pill = self._pill(bar, LANGS[self.lang]["_native"] + "  \u25be", self._pick_language)
+        self.lang_pill.pack(side="right")
+        self.lang_lbl = tk.Label(bar, text="", bg=HEADER, fg=MUTED, font=self.f_body)
+        self.lang_lbl.pack(side="right", padx=(0, 10))
 
-        self.actions = ttk.Frame(root, padding=(10, 6))
-        self.actions.pack(fill="x")
+        # body (rebuilt on every refresh)
+        self.body = tk.Frame(root, bg=BG)
+        self.body.pack(fill="both", expand=True, padx=20, pady=16)
 
-        self.warn = ttk.Label(root, text="", wraplength=620, foreground="#8a1f1f",
-                              padding=(10, 6))
-        self.warn.pack(fill="x")
+        # footer disclaimer
+        foot = tk.Frame(root, bg=FOOT_BG)
+        foot.pack(fill="x", side="bottom")
+        self.warn = tk.Label(foot, text="", bg=FOOT_BG, fg=FOOT_TEXT, font=self.f_small,
+                             justify="left", anchor="w", wraplength=870)
+        self.warn.pack(fill="x", padx=20, pady=10)
 
-        self.retexts()
-
-    def t(self, key, **kw):
-        s = LANGS[self.lang].get(key, key)
-        return s.format(**kw) if kw else s
-
-    def on_lang(self, _evt):
-        native = self.lang_box.get()
-        for k, v in LANGS.items():
-            if v["_native"] == native:
-                self.lang = k
-                break
         self.retexts()
         self.refresh()
 
+    # ---------- small UI helpers ----------
+    def _logo_img(self):
+        path = _asset("winicon.png")
+        if not path:
+            return None
+        try:
+            img = tk.PhotoImage(file=path)
+            factor = max(1, img.width() // 36)
+            return img.subsample(factor, factor)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _bind_click(self, widget, cb):
+        widget.bind("<Button-1>", lambda _e: cb())
+        for child in widget.winfo_children():
+            self._bind_click(child, cb)
+
+    def _hoverize(self, frame, widgets, base, hover):
+        def enter(_e):
+            for w in widgets:
+                w.configure(bg=hover)
+        def leave(_e):
+            for w in widgets:
+                w.configure(bg=base)
+        frame.bind("<Enter>", enter)
+        frame.bind("<Leave>", leave)
+
+    def _pill(self, parent, text, command):
+        f = tk.Frame(parent, bg=CARD_HOVER, highlightbackground=BORDER,
+                     highlightthickness=1, cursor="hand2")
+        lbl = tk.Label(f, text=text, bg=CARD_HOVER, fg=TEXT, font=self.f_body,
+                       padx=12, pady=5)
+        lbl.pack()
+        self._bind_click(f, command)
+        self._hoverize(f, [f, lbl], CARD_HOVER, BORDER)
+        f._label = lbl
+        return f
+
+    def _button(self, parent, text, command, primary=False):
+        base = ACCENT if primary else CARD_HOVER
+        hover = ACCENT_HOVER if primary else BORDER
+        fg = ACCENT_TEXT if primary else TEXT
+        f = tk.Frame(parent, bg=base, highlightbackground=BORDER,
+                     highlightthickness=0 if primary else 1, cursor="hand2")
+        lbl = tk.Label(f, text=text, bg=base, fg=fg, font=(self.FONT, 14, "bold"),
+                       padx=18, pady=10)
+        lbl.pack()
+        self._bind_click(f, command)
+        self._hoverize(f, [f, lbl], base, hover)
+        return f
+
+    def _pick_language(self):
+        menu = tk.Menu(self.root, tearoff=0, bg=CARD, fg=TEXT,
+                       activebackground=ACCENT, activeforeground=ACCENT_TEXT, bd=0)
+        for k in LANGS:
+            menu.add_command(label=LANGS[k]["_native"], command=lambda kk=k: self._set_lang(kk))
+        try:
+            menu.tk_popup(self.lang_pill.winfo_rootx(),
+                          self.lang_pill.winfo_rooty() + self.lang_pill.winfo_height())
+        finally:
+            menu.grab_release()
+
+    def _set_lang(self, k):
+        self.lang = k
+        self.lang_pill._label.configure(text=LANGS[k]["_native"] + "  \u25be")
+        self.retexts()
+        self.refresh()
+
+    def _card(self, parent, title, subtitle, state, command):
+        # state: "primary" | "normal" | "disabled"
+        if state == "disabled":
+            bg, fg, sub_fg, border = DIM_CARD, FAINT, FAINT, BORDER
+        elif state == "primary":
+            bg, fg, sub_fg, border = ACCENT, ACCENT_TEXT, "#5a3d08", ACCENT
+        else:
+            bg, fg, sub_fg, border = CARD, TEXT, MUTED, BORDER
+        f = tk.Frame(parent, bg=bg, highlightbackground=border, highlightthickness=1,
+                     width=262, height=86)
+        f.pack_propagate(False)
+        inner = tk.Frame(f, bg=bg)
+        inner.pack(expand=True)
+        tk.Label(inner, text=title, bg=bg, fg=fg, font=self.f_card).pack()
+        if subtitle:
+            tk.Label(inner, text=subtitle, bg=bg, fg=sub_fg, font=(self.FONT, 11)).pack()
+        if state != "disabled":
+            f.configure(cursor="hand2")
+            self._bind_click(f, command)
+            hover = ACCENT_HOVER if state == "primary" else CARD_HOVER
+            self._hoverize(f, [f, inner] + list(inner.winfo_children()), bg, hover)
+        return f
+
+    # ---------- text / i18n ----------
+    def t(self, key, **kw):
+        d = LANGS[self.lang]
+        s = d.get(key) or LANGS["English"].get(key) or key
+        return s.format(**kw) if kw else s
+
     def retexts(self):
         self.root.title(self.t("title"))
-        self.open_btn.config(text=self.t("open"))
-        self.lang_lbl.config(text=self.t("lang") + ":")
-        self.adv_chk.config(text=self.t("advanced"))
+        self.lang_lbl.config(text=self.t("lang"))
         self.warn.config(text=self.t("warn"))
-        if not self.path:
-            self.set_summary(self.t("no_file"))
 
-    def set_summary(self, text):
-        self.summary.config(state="normal")
-        self.summary.delete("1.0", "end")
-        self.summary.insert("1.0", text)
-        self.summary.config(state="disabled")
-
+    # ---------- open ----------
     def open_file(self):
         # macOS Tk crashes its native open panel on some filetypes specs (mixed
         # case, multi-dot patterns like *.ori.dat), so there we filter nothing
@@ -336,47 +466,123 @@ class App:
         except Exception as e:  # noqa: BLE001 - never let opening a file crash the app
             messagebox.showerror(self.t("error"), str(e))
 
+    # ---------- view ----------
     def refresh(self):
-        for w in self.actions.winfo_children():
+        for w in self.body.winfo_children():
             w.destroy()
+
         if not self.path:
+            self._render_empty()
             return
+
         data = bytearray(self.data)
-        lines = [f"{self.t('file')}: {os.path.basename(self.path)}",
-                 f"{self.t('size')}: {len(data):,} B"]
-
         regs = list(ecukit.regions(data))
-        bad = 0
-        if regs:
-            from struct import unpack_from
-            for s, e, c in regs:
-                if ecukit.block_sum(data, s, e) != ecukit.GOOD_SUM:
-                    bad += 1
-            lines.append(self.t("checksum_ok") if bad == 0 else self.t("checksum_bad", n=bad))
-        else:
-            lines.append(self.t("checksum_none"))
-
-        adv = self.adv.get()
-        avail = []
-        if regs and bad:
-            avail.append(("fixsum", self.t("act_fixsum")))
-        for tool, key in (("dpf", "act_dpf"), ("egr", "act_egr"), ("immo", "act_immo")):
-            if _rule_hits(data, tool, adv):
-                avail.append((tool, self.t(key)))
+        bad = sum(1 for s, e, c in regs if ecukit.block_sum(data, s, e) != ecukit.GOOD_SUM)
         dtc_type, dtc_n = self._dtc_probe(bytes(data))
+        adv = self.adv.get()
+
+        self._render_info(data, regs, bad, dtc_n)
+        self._render_actions(data, regs, bad, dtc_type, dtc_n, adv)
+        self._render_hint()
+
+    def _render_empty(self):
+        wrap = tk.Frame(self.body, bg=BG)
+        wrap.pack(expand=True)
+        card = self._card(wrap, self.t("open"), "", "primary", self.open_file)
+        card.configure(width=320, height=120)
+        card.pack(pady=(40, 16))
+        tk.Label(wrap, text=self.t("no_file"), bg=BG, fg=MUTED, font=self.f_body,
+                 wraplength=560, justify="center").pack()
+
+    def _render_info(self, data, regs, bad, dtc_n):
+        card = tk.Frame(self.body, bg=CARD, highlightbackground=BORDER, highlightthickness=1)
+        card.pack(fill="x")
+        pad = tk.Frame(card, bg=CARD)
+        pad.pack(fill="x", padx=18, pady=14)
+        tk.Label(pad, text=os.path.basename(self.path), bg=CARD, fg=TEXT,
+                 font=self.f_title, anchor="w").pack(fill="x")
+        family = "Bosch EDC16" if regs else ""
+        sub = f"{len(data):,} " + self.t("size").lower().replace(":", "") + (f"  \u00b7  {family}" if family else "")
+        tk.Label(pad, text=f"{len(data):,} bytes" + (f"  \u00b7  {family}" if family else ""),
+                 bg=CARD, fg=MUTED, font=self.f_small, anchor="w").pack(fill="x", pady=(2, 8))
+        row = tk.Frame(pad, bg=CARD)
+        row.pack(fill="x")
+        if regs:
+            self._dot(row, GREEN if bad == 0 else ACCENT,
+                      self.t("checksum_ok") if bad == 0 else self.t("checksum_bad", n=bad))
+        else:
+            self._dot(row, FAINT, self.t("checksum_none"))
         if dtc_n:
-            lines.append(self.t("dtc_found", n=dtc_n))
-            avail.append(("dtc", self.t("act_dtc")))
+            self._dot(row, ACCENT, self.t("dtc_found", n=dtc_n), padx=(28, 0))
 
-        lines.append("")
-        lines.append(self.t("can_do"))
-        if not avail or (len(avail) == 1 and avail[0][0] == "fixsum"):
-            lines.append("  - " + self.t("none_found"))
-        self.set_summary("\n".join(lines))
+    def _dot(self, parent, color, text, padx=(0, 0)):
+        cell = tk.Frame(parent, bg=CARD)
+        cell.pack(side="left", padx=padx)
+        tk.Label(cell, text="\u25cf", bg=CARD, fg=color, font=(self.FONT, 11)).pack(side="left", padx=(0, 6))
+        tk.Label(cell, text=text, bg=CARD, fg=TEXT, font=self.f_small).pack(side="left")
 
-        for op, label in avail:
-            ttk.Button(self.actions, text=label,
-                       command=lambda o=op, t=dtc_type: self.do(o, t)).pack(side="left", padx=4)
+    def _render_actions(self, data, regs, bad, dtc_type, dtc_n, adv):
+        head = tk.Frame(self.body, bg=BG)
+        head.pack(fill="x", pady=(18, 8))
+        tk.Label(head, text=self.t("can_do").upper(), bg=BG, fg=MUTED,
+                 font=(self.FONT, 12, "bold")).pack(side="left")
+        self._adv_toggle(head)
+
+        # Build the standard action set with availability + reason.
+        egr_ok = bool(_rule_hits(data, "egr", adv))
+        dpf_ok = bool(_rule_hits(data, "dpf", adv))
+        immo_ok = bool(_rule_hits(data, "immo", adv))
+        fix_ok = bool(regs and bad)
+        specs = [
+            ("egr", self.t("act_egr"), egr_ok, self.t("not_available")),
+            ("dpf", self.t("act_dpf"), dpf_ok, self.t("not_available")),
+            ("immo", self.t("act_immo"), immo_ok, self.t("not_available")),
+            ("dtc", self.t("act_dtc"), dtc_n > 0, self.t("not_available")),
+            ("fixsum", self.t("act_fixsum"), fix_ok,
+             self.t("already_ok") if regs else self.t("not_available")),
+        ]
+        rec = next((op for op, *_ in specs if op in ("egr", "dpf", "immo")
+                    and dict((s[0], s[2]) for s in specs)[op]), None)
+        if rec is None:
+            rec = "dtc" if dtc_n > 0 else ("fixsum" if fix_ok else None)
+
+        grid = tk.Frame(self.body, bg=BG)
+        grid.pack(fill="x")
+        cols = 3
+        for i, (op, label, ok, reason) in enumerate(specs):
+            r, c = divmod(i, cols)
+            if ok:
+                state = "primary" if op == rec else "normal"
+                sub = self.t("recommended") if op == rec else ""
+                cmd = (lambda o=op, t=dtc_type: self.do(o, t))
+            else:
+                state, sub, cmd = "disabled", reason, None
+            self._card(grid, label, sub, state, cmd).grid(
+                row=r, column=c, padx=6, pady=6, sticky="w")
+
+    def _adv_toggle(self, parent):
+        box_txt = "\u2611" if self.adv.get() else "\u2610"
+        f = tk.Frame(parent, bg=BG, cursor="hand2")
+        f.pack(side="right")
+        b = tk.Label(f, text=box_txt, bg=BG, fg=ACCENT if self.adv.get() else MUTED,
+                     font=(self.FONT, 15))
+        b.pack(side="left", padx=(0, 6))
+        tk.Label(f, text=self.t("advanced"), bg=BG, fg=MUTED, font=self.f_small).pack(side="left")
+
+        def toggle():
+            self.adv.set(not self.adv.get())
+            self.refresh()
+        self._bind_click(f, toggle)
+
+    def _render_hint(self):
+        card = tk.Frame(self.body, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
+        card.pack(fill="x", pady=(16, 0))
+        row = tk.Frame(card, bg=PANEL)
+        row.pack(fill="x", padx=18, pady=14)
+        btn = self._button(row, self.t("open"), self.open_file)
+        btn.pack(side="left", padx=(0, 16))
+        tk.Label(row, text=self.t("hint"), bg=PANEL, fg=MUTED, font=self.f_small,
+                 justify="left", anchor="w", wraplength=640).pack(side="left", fill="x", expand=True)
 
     def _dtc_probe(self, data):
         for ecu in ("edc16u", "edc16cp", "me7"):
