@@ -1,0 +1,20 @@
+# ECU images and dumps: never commit binaries or private captures
+*.bin
+*.ori
+*.hex
+*.s19
+*.srec
+*.dump
+*.dump.txt
+*.key
+
+# Native/compiled artifacts
+*.exe
+*.dll
+*.obj
+*.o
+
+# Python
+__pycache__/
+*.pyc
+.venv/
