@@ -269,11 +269,8 @@ def fixsum(src, dst):
 
 def detect(path):
     """Search a file for known DPF/EGR signatures and show what they WOULD change.
-    Read-only, modifies nothing. The rules live in ecu_rules.json next to ecukit.py."""
-    import json
-    rules_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ecu_rules.json")
-    with open(rules_path, encoding="utf-8") as f:
-        rules = json.load(f)["rules"]
+    Read-only, modifies nothing. The rules live in ecu_rules.json next to ecukit."""
+    rules = _load_rules()
     with open(path, "rb") as f:
         data = f.read()
     print(f"ecukit: detect {path}, {len(data)} bytes, {len(rules)} rules", file=sys.stderr, flush=True)
@@ -305,11 +302,16 @@ _WARN_UNVALIDATED = (
     "before writing to an ECU.")
 
 
+def _rules_dir():
+    """Where ecu_rules.json lives: the PyInstaller bundle dir when frozen, else
+    the directory of this file."""
+    return getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+
+
 def _load_rules():
-    """Read the signature/patch rules that sit next to ecukit.py."""
+    """Read the signature/patch rules shipped next to ecukit."""
     import json
-    rules_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ecu_rules.json")
-    with open(rules_path, encoding="utf-8") as f:
+    with open(os.path.join(_rules_dir(), "ecu_rules.json"), encoding="utf-8") as f:
         return json.load(f)["rules"]
 
 

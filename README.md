@@ -3,16 +3,36 @@
 A small command-line toolkit for raw binary files, built for working with ECU images: read and
 edit bytes, compare two dumps, verify and fix checksums, detect or remove DTC codes, and apply DPF-off, EGR-off and immo-off edits. It is
 pure Python (standard library only, no packages to install) and runs the same on Linux, macOS and
-Windows.
+Windows. A small windowed app (`ecukit_gui.py`) wraps the common edits for people who do not want a
+command line.
+
+## Disclaimer
+
+ecukit is intended for research, education and motorsport/off-road use. Modifying the ECU of a road
+vehicle may be illegal in your jurisdiction and can void your warranty, damage your engine, or make
+your vehicle non-compliant with emissions regulations. The signature edits are reconstructed from
+real files and are not guaranteed correct. You are solely responsible for how you use this software.
+
+A word on security: tuning software is a frequent target for malware. Download releases only from
+the official repository at https://github.com/carcabot/ecukit/releases.
 
 ## Requirements
 
-Python 3.8 or newer. Nothing else.
+Python 3.8 or newer. Nothing else. The windowed app also needs Tk (bundled with python.org builds
+and in most distributions as `python3-tk`); the prebuilt downloads need nothing installed.
 
 - Linux / macOS: `python3 ecukit.py ...`
 - Windows: `py ecukit.py ...`
 
 The examples below use `ecukit.py`; on Windows replace `python3` with `py`.
+
+## Download (no command line)
+
+The [releases page](https://github.com/carcabot/ecukit/releases) has a ready-to-run app for Windows,
+macOS and Linux. Open it, pick your language, open a `.bin` or `.ori` file, and it shows in plain
+words what it can do (repair checksum, DPF off, EGR off, immo off, remove fault codes). Each action
+writes a new, checksum-corrected file next to the original and never changes the original. From
+source, run `python3 ecukit_gui.py`.
 
 ## How it works, in one minute
 
