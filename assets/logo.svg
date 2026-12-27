@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1600" height="480" viewBox="0 0 1600 480" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="amber2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffd54a"/>
+      <stop offset="0.55" stop-color="#f5a623"/>
+      <stop offset="1" stop-color="#ef6c00"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="480" fill="#0b0b0d"/>
+  <g transform="translate(70,70)">
+    <rect width="340" height="340" rx="74" fill="#141418"/>
+    <circle cx="170" cy="170" r="104" fill="none" stroke="url(#amber2)" stroke-width="30"/>
+    <circle cx="170" cy="170" r="74" fill="#0c0c0e"/>
+    <polygon points="170,114 219,142 219,198 170,226 121,198 121,142"
+             fill="none" stroke="#ffffff" stroke-width="16" stroke-linejoin="round"/>
+    <circle cx="170" cy="170" r="20" fill="url(#amber2)"/>
+  </g>
+  <text x="470" y="312" font-family="Helvetica, Arial, sans-serif" font-size="230" font-weight="800" letter-spacing="-6">
+    <tspan fill="#ffffff">ecu</tspan><tspan fill="url(#amber2)">kit</tspan>
+  </text>
+  <text x="474" y="372" font-family="Helvetica, Arial, sans-serif" font-size="46" font-weight="500" letter-spacing="10" fill="#8a8d94">ECU TOOLKIT</text>
+</svg>

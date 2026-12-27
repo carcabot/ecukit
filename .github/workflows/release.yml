@@ -41,8 +41,9 @@ jobs:
       - name: Build (Unix)
         if: runner.os != 'Windows'
         run: |
-          pyinstaller --onefile --windowed --name ecukit-gui \
-            --add-data "ecu_rules.json:." ecukit_gui.py
+          if [ "$RUNNER_OS" = "macOS" ]; then ICON="assets/icon.icns"; else ICON="assets/icon.png"; fi
+          pyinstaller --onefile --windowed --name ecukit-gui --icon "$ICON" \
+            --add-data "ecu_rules.json:." --add-data "assets/winicon.png:." ecukit_gui.py
           pyinstaller --onefile --name ecukit \
             --add-data "ecu_rules.json:." ecukit.py
           cd dist && zip -r "../ecukit-${{ matrix.label }}.zip" . && cd ..
@@ -50,7 +51,7 @@ jobs:
       - name: Build (Windows)
         if: runner.os == 'Windows'
         run: |
-          pyinstaller --onefile --windowed --name ecukit-gui --add-data "ecu_rules.json;." ecukit_gui.py
+          pyinstaller --onefile --windowed --name ecukit-gui --icon assets/icon.ico --add-data "ecu_rules.json;." --add-data "assets/winicon.png;." ecukit_gui.py
           pyinstaller --onefile --name ecukit --add-data "ecu_rules.json;." ecukit.py
           Compress-Archive -Path dist\* -DestinationPath ecukit-windows.zip
 

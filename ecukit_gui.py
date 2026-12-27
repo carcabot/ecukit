@@ -313,15 +313,28 @@ class App:
         self.summary.config(state="disabled")
 
     def open_file(self):
-        p = filedialog.askopenfilename(
-            filetypes=[("ECU files", "*.bin *.ori *.ORI *.BIN *.hex *.mod *.ori.dat"),
-                       ("All files", "*.*")])
+        # macOS Tk crashes its native open panel on some filetypes specs (mixed
+        # case, multi-dot patterns like *.ori.dat), so there we filter nothing
+        # and let the user pick any file. Other platforms get the ECU filter.
+        kwargs = {}
+        if sys.platform != "darwin":
+            kwargs["filetypes"] = [
+                ("ECU files", ("*.bin", "*.ori", "*.hex", "*.mod", "*.dat", "*.s19")),
+                ("All files", "*.*"),
+            ]
+        try:
+            p = filedialog.askopenfilename(**kwargs)
+        except tk.TclError:
+            p = filedialog.askopenfilename()  # fall back to no filter
         if not p:
             return
-        self.path = p
-        with open(p, "rb") as f:
-            self.data = f.read()
-        self.refresh()
+        try:
+            with open(p, "rb") as f:
+                self.data = f.read()
+            self.path = p
+            self.refresh()
+        except Exception as e:  # noqa: BLE001 - never let opening a file crash the app
+            messagebox.showerror(self.t("error"), str(e))
 
     def refresh(self):
         for w in self.actions.winfo_children():
@@ -407,8 +420,25 @@ class App:
             messagebox.showerror(self.t("error"), str(e))
 
 
+def _set_window_icon(root):
+    """Set the window/taskbar icon from the bundled PNG. Cosmetic: any failure
+    is ignored so a missing or unreadable icon never stops the app."""
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    for cand in (os.path.join(base, "winicon.png"),
+                 os.path.join(base, "assets", "winicon.png")):
+        if os.path.exists(cand):
+            try:
+                img = tk.PhotoImage(file=cand)
+                root.iconphoto(True, img)
+                root._icon_ref = img  # keep a reference so it is not garbage-collected
+                return
+            except Exception:  # noqa: BLE001
+                pass
+
+
 def main():
     root = tk.Tk()
+    _set_window_icon(root)
     try:
         root.minsize(680, 460)
     except tk.TclError:

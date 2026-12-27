@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.png" alt="ecukit" width="520"></p>
+
 # ecukit
 
 A small command-line toolkit for raw binary files, built for working with ECU images: read and
