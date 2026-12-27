@@ -122,6 +122,89 @@ class Tests(unittest.TestCase):
         self.src.write_bytes(b"\x11" * 64)
         self.assertEqual(self.run_cli("detect", self.src), 3)
 
+    def test_dpf(self):
+        buf = bytearray(b"\xAA" * 512)
+        buf[100:106] = bytes.fromhex("2C0299199919")   # S2 -> dpf_off_a
+        buf[200:204] = bytes.fromhex("B052A25A")        # S3 -> dpf_off_b1
+        self.src.write_bytes(buf)
+        self.assertEqual(self.run_cli("dpf", self.src, "--include-unvalidated"), 0)  # dry-run
+        self.assertIn("dpf_off_a", self.out.getvalue())
+        self.assertIn("dpf_off_b1", self.out.getvalue())
+        self.assertFalse(self.dst.exists())                          # wrote nothing
+        self.assertEqual(self.run_cli("dpf", self.src, "--out", self.dst, "--write", "--include-unvalidated"), 0)
+        out = self.dst.read_bytes()
+        self.assertEqual((out[106], out[107], out[114], out[115]), (0, 0, 0xFF, 0xFF))
+        self.assertEqual((out[208], out[213]), (0, 0))
+        self.assertEqual(self.src.read_bytes(), bytes(buf))          # input untouched
+
+    def test_dpf_s1_marker_skips_calibration(self):
+        buf = bytearray(b"\xAA" * 512)
+        buf[20:26] = bytes.fromhex("4D0199199919")       # S1 marker present
+        buf[100:106] = bytes.fromhex("2C0299199919")     # S2 also present
+        self.src.write_bytes(buf)
+        self.assertEqual(self.run_cli("dpf", self.src, "--include-unvalidated"), 3)  # only S2, which S1 skips
+        self.assertIn("skipped, marker dpf_sig_s1", self.err.getvalue())
+        self.assertNotIn("dpf_off_a", self.out.getvalue())
+
+    def test_dpf_write_needs_out_and_fixsum(self):
+        block = self.edc16_block()
+        block[0x10:0x16] = bytes.fromhex("2C0299199919")  # S2 inside the summed region
+        block[0x24:0x28] = bytes.fromhex("B052A25A")      # S3 inside the summed region
+        self.src.write_bytes(block)
+        with self.assertRaises(SystemExit):           # argparse: --write needs --out
+            self.run_cli("dpf", self.src, "--write", "--include-unvalidated")
+        self.assertEqual(self.run_cli("dpf", self.src, "--out", self.dst,
+                                      "--write", "--fixsum", "--include-unvalidated"), 0)
+        self.assertEqual(self.run_cli("checksum", self.dst), 0)        # fixsum repaired the block
+
+    def test_egr(self):
+        buf = bytearray(b"\xAA" * 512)
+        buf[0x10:0x18] = bytes.fromhex("802200020B01009C")   # egr_map_zf_3
+        self.src.write_bytes(buf)
+        self.assertEqual(self.run_cli("egr", self.src, "--rule", "egr_map_zf_3", "--include-unvalidated"), 0)
+        self.assertIn("egr_map_zf_3", self.out.getvalue())
+        self.assertEqual(self.run_cli("egr", self.src, "--rule", "egr_map_zf_3",
+                                      "--out", self.dst, "--write", "--include-unvalidated"), 0)
+        out = self.dst.read_bytes()
+        self.assertEqual((out[0x17], out[0xCB]), (0, 0))
+        self.assertEqual(self.src.read_bytes(), bytes(buf))
+
+    def test_egr_detector_rule_not_applied(self):
+        self.src.write_bytes(b"\xAA" * 64)
+        self.assertEqual(self.run_cli("egr", self.src, "--rule", "egr_hyst_t1"), 3)
+
+    def test_immo(self):
+        sig = bytes.fromhex("00FDD9FF62CC8CF00FF48020")           # immo_citroen_edc17c10
+        buf = bytearray(b"\xAA" * 256)
+        buf[0x40:0x40 + len(sig)] = sig
+        buf[0x4C:0x50] = bytes.fromhex("8B022022")                # the expected original bytes
+        self.src.write_bytes(buf)
+        self.assertEqual(self.run_cli("immo", self.src, "--rule", "immo_citroen_edc17c10",
+                                      "--out", self.dst, "--write"), 0)
+        self.assertEqual(self.dst.read_bytes()[0x4C:0x50], bytes.fromhex("00008212"))
+
+    def test_expect_guard_skips_wrong_bytes(self):
+        sig = bytes.fromhex("00FDD9FF62CC8CF00FF48020")
+        buf = bytearray(b"\xAA" * 256)
+        buf[0x40:0x40 + len(sig)] = sig
+        buf[0x4C:0x50] = bytes.fromhex("11223344")                # NOT the expected original
+        self.src.write_bytes(buf)
+        self.assertEqual(self.run_cli("immo", self.src, "--rule", "immo_citroen_edc17c10"), 3)
+        self.assertIn("do not match the reference", self.err.getvalue())
+
+    def test_egr_zerofill(self):
+        sig = bytes.fromhex("0CE40CE50EC40F961068")             # egr_map_edc16u34_fe
+        buf = bytearray(b"\xAA" * 256)
+        buf[0x40:0x40 + len(sig)] = sig
+        self.src.write_bytes(buf)
+        self.assertEqual(self.run_cli("egr", self.src, "--rule", "egr_map_edc16u34_fe",
+                                      "--out", self.dst, "--write"), 0)
+        out = self.dst.read_bytes()
+        start = 0x40 + 11                                        # P + 1 + 10
+        self.assertEqual(out[start:start + 39], b"\x00" * 39)   # map zeroed
+        self.assertEqual(out[0x40], 0x0C)                        # signature itself untouched
+        self.assertEqual(out[start + 39], 0xAA)                  # nothing past the fill
+
     def test_find(self):
         self.src.write_bytes(b"aaab")
         self.assertEqual(self.run_cli("find", self.src, "--hex", "61 61"), 0)

@@ -1,7 +1,7 @@
 # ecukit
 
 A small command-line toolkit for raw binary files, built for working with ECU images: read and
-edit bytes, compare two dumps, verify and fix checksums, and detect or remove DTC codes. It is
+edit bytes, compare two dumps, verify and fix checksums, detect or remove DTC codes, and apply DPF-off, EGR-off and immo-off edits. It is
 pure Python (standard library only, no packages to install) and runs the same on Linux, macOS and
 Windows.
 
@@ -167,28 +167,99 @@ egr_edc16u1_t2  [egr/EGR off]  8x  P=2038211 (0x1F19C2) ...
 Searches for known DPF/EGR byte signatures and prints what they would change, without touching the
 file. The rules are in `ecu_rules.json`.
 
+### dpf: apply the DPF-off edits
+
+```
+$ python3 ecukit.py dpf original.bin
+6 byte edits from 2 rule(s), 6 change a value:
+  dpf_off_a          0x012A46: 2C -> 00
+  dpf_off_a          0x012A47: 02 -> 00
+  dpf_off_a          0x012A4E: 99 -> FF
+  dpf_off_a          0x012A4F: 19 -> FF
+  dpf_off_b1         0x018C08: A2 -> 00
+  dpf_off_b1         0x018C0D: 5A -> 00
+ecukit: dry-run, nothing written. Add --out NEW --write to apply.
+
+$ python3 ecukit.py dpf original.bin --out dpf_off.bin --write --fixsum
+ecukit: wrote dpf_off.bin, checksum: 1/3 blocks corrected
+dpf_off.bin
+```
+
+Applies the DPF-off edits: the calibration edit (signature S2, skipped when the S1 "already off"
+marker is present) and the switch edit (first of signature S3 or S4). It prints every byte it would
+change (offset, old, new) and, by default, writes nothing. Add `--out NEW --write` to write the
+result to a new file, and `--fixsum` to also correct the EDC16 checksums in the same step (the edits
+land inside a summed block, so without it the ECU rejects the file; otherwise run `fixsum` yourself).
+
+### egr: apply the EGR-off edits
+
+```
+$ python3 ecukit.py egr original.bin --op "EGR off"
+egr_edc16u1_t2: 8 matches, editing the first only (0x1E099C)
+20 byte edits from 1 rule(s), 20 change a value:
+  egr_edc16u1_t2     0x1E09A4: 00 -> 03
+  ...
+```
+
+Same shape as `dpf`. Only rules whose byte writes were fully recovered are applied; the rest stay
+detector-only and show up in `detect`. By default every applicable rule that matches is included;
+narrow it with `--rule NAME` (repeatable) or `--op "EGR off"`. `--out NEW --write` and `--fixsum`
+work as for `dpf`. When a signature matches more than once, only the first match is edited unless the
+rule is one that patches every match.
+
+Each rule carries a `status`: `validated` means it reproduces a real before/after pair byte for
+byte, `unvalidated` means it is reconstructed from disassembly but not yet confirmed on a pair. By
+default `dpf`, `egr` and `immo` apply only `validated` rules; add `--include-unvalidated` to also
+apply the reconstructed ones. A patch rule can carry an `expect` guard (the original bytes it
+replaces) and is skipped where the current bytes differ, so a signature that also occurs in an
+unrelated file does not get edited by accident. Rules are mined from real original/modified pairs of
+the same ECU family, so two cars that share a platform can share a rule; when a file matches several
+rules, each edit is listed in the dry-run, and you can narrow to one method with `--rule` or `--op`.
+
+### immo: apply the immo-off edits
+
+```
+$ python3 ecukit.py immo original.bin --op "Immo off"
+immo_vw_med17: 1 matches, editing the first only (0x5624)
+4 byte edits from 1 rule(s), 4 change a value:
+  immo_vw_med17      0x005630: 00 -> 00  (unchanged)
+  ...
+```
+
+Same shape as `egr`: dry-run unless `--out NEW --write`. Covers the EDC17 and MED17 immo-off edit
+that writes `00 00 82 12` at a code location identified by its surrounding bytes, mined from several
+real pairs (Citroen, Ford, VAG, VW Golf).
+
 ## A typical workflow
 
 ```
 python3 ecukit.py info car.bin                         # identify the file
-python3 ecukit.py dtc car.bin --type edc16u            # see the DTC codes
-python3 ecukit.py dtc car.bin --type edc16u --remove P0101 --out step1.bin
-python3 ecukit.py fixsum step1.bin final.bin           # fix the checksum
+python3 ecukit.py detect car.bin                       # see which DPF/EGR signatures are present
+python3 ecukit.py dpf car.bin                          # dry-run: what DPF-off would change
+python3 ecukit.py dpf car.bin --out step1.bin --write --fixsum   # apply and fix the checksum
+python3 ecukit.py dtc step1.bin --type edc16u --remove P0101 --out step2.bin
+python3 ecukit.py fixsum step2.bin final.bin           # fix the checksum again after the DTC edit
 python3 ecukit.py compare car.bin final.bin            # confirm only the intended bytes changed
 ```
 
 ## Safety
 
-The input file is never modified and outputs never overwrite an existing file. No command
-recomputes an ECU checksum automatically after an edit, so run `fixsum` yourself when the ECU needs
-it. The `detect` signatures and the exact byte positions of edits are reconstructed and marked
-`unvalidated`: confirm a result against a known-good reference before you write it to a real ECU. A
-wrong edit flashed to an ECU can damage it.
+The input file is never modified and outputs never overwrite an existing file. `dpf` and `egr` are a
+dry-run unless you pass `--write`, and `dtc` only edits with `--remove`/`--remove-all`. After an
+edit the ECU checksum must match again: `dpf` and `egr` can do it in the same step with `--fixsum`,
+otherwise run `fixsum` yourself. The `detect`/`dpf`/`egr` signatures and the exact byte positions of
+their edits are reconstructed and marked `unvalidated`: confirm a result against a known-good
+reference (`ecukit compare`) before you write it to a real ECU. A wrong edit flashed to an ECU can
+damage it.
+
+Many "DPF off" / "EGR off" files from tools in the wild ship with the calibration block checksum
+left uncorrected. `checksum` flags that block as `BAD` and `fixsum` repairs it by rewriting only the
+4-byte checksum word, so run one of them before you flash a file you did not checksum yourself.
 
 ## Exit codes
 
 `0` success, `1` error (file, range, `--expect`), `2` bad arguments, `3` files differ (`compare`) /
-wrong sums (`checksum`) / nothing found (`find`, `detect`, `dtc`), `130` interrupted.
+wrong sums (`checksum`) / nothing found (`find`, `detect`, `dtc`, `dpf`, `egr`, `immo`), `130` interrupted.
 
 ## Tests
 

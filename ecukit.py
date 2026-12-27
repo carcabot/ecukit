@@ -299,6 +299,175 @@ def detect(path):
     return 0 if hits else 3
 
 
+_WARN_UNVALIDATED = (
+    "WARNING: edits reconstructed from disassembly, not validated against known-good "
+    "before/after pairs. Confirm the result (ecukit compare) against a reference save "
+    "before writing to an ECU.")
+
+
+def _load_rules():
+    """Read the signature/patch rules that sit next to ecukit.py."""
+    import json
+    rules_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ecu_rules.json")
+    with open(rules_path, encoding="utf-8") as f:
+        return json.load(f)["rules"]
+
+
+def _sig(rule):
+    return bytes.fromhex(rule["sig"].replace(" ", ""))
+
+
+def _find_all(data, sig):
+    out, pos = [], data.find(sig)
+    while pos >= 0:
+        out.append(pos)
+        pos = data.find(sig, pos + 1)
+    return out
+
+
+def _applicable(rule):
+    return "patch" in rule or "zerofill" in rule
+
+
+def _collect(data, name, rule, pos):
+    """Edits for applying one rule at 0-based match start pos. The recovered code
+    writes at buffer[P + delta] where P is the 1-based match position, so the
+    0-based offset is pos + 1 + delta. A rule carries 'patch' ([delta, value]
+    pairs), 'zerofill' ([start_delta, length], all zeros), or both. Returns
+    [(name, off, old, new)]."""
+    out = []
+    for delta, value in rule.get("patch", []):
+        off = pos + 1 + delta
+        if 0 <= off < len(data):
+            out.append((name, off, data[off], value))
+    zf = rule.get("zerofill")
+    if zf:
+        start_delta, length = zf
+        for i in range(length):
+            off = pos + 1 + start_delta + i
+            if 0 <= off < len(data):
+                out.append((name, off, data[off], 0))
+    return out
+
+
+def _fix_in_place(data):
+    """Correct every EDC16 block sum in the bytearray. Returns (fixed, blocks)."""
+    regs = list(regions(data))
+    fixed = 0
+    for start, end, csum in regs:
+        total = block_sum(data, start, end)
+        if total == GOOD_SUM:
+            continue
+        stored = struct.unpack_from(">I", data, csum)[0]
+        new = (stored + (GOOD_SUM - total)) & 0xFFFFFFFF
+        struct.pack_into(">I", data, csum, new)
+        if block_sum(data, start, end) != GOOD_SUM:
+            raise ValueError(f"checksum correction at {start:08X} failed")
+        fixed += 1
+    return fixed, len(regs)
+
+
+def _emit(path, out, write, do_fixsum, data, edits, label):
+    """Shared tail for dpf/egr: show the diff, then dry-run or write a new file."""
+    if not edits:
+        print(f"no applicable {label} signature found, nothing to change")
+        return 3
+    changed = [e for e in edits if e[2] != e[3]]
+    names = sorted({n for n, _, _, _ in edits})
+    print(f"{len(edits)} byte edits from {len(names)} rule(s), "
+          f"{len(changed)} change a value:")
+    for name, off, old, new in edits:
+        tail = "" if old != new else "  (unchanged)"
+        print(f"  {name:18} 0x{off:06X}: {old:02X} -> {new:02X}{tail}")
+    if not write:
+        print(f"ecukit: dry-run, nothing written. Add --out NEW --write to apply.",
+              file=sys.stderr)
+        return 0
+    if out is None:
+        raise ValueError("writing needs --out <new file>")
+    if os.path.lexists(out):
+        raise ValueError(f"{out} already exists, choose another name")
+    for _, off, _, new in edits:
+        data[off] = new
+    if do_fixsum:
+        fixed, blocks = _fix_in_place(data)
+        note = f", checksum: {fixed}/{blocks} blocks corrected"
+    else:
+        note = ", run 'fixsum' afterwards"
+    save_new(path, out, [bytes(data)])
+    print(f"ecukit: wrote {out}{note}", file=sys.stderr)
+    print(out)
+    return 0
+
+
+def _apply_tool(path, tool, out, write, do_fixsum, only_rules, only_ops, include_unvalidated):
+    """Apply a tool's rules (dpf, egr or immo). By default only 'validated' rules run
+    (those that reproduce a real before/after pair); pass include_unvalidated to add
+    the ones reconstructed from disassembly. Detector-only rules never apply. A rule
+    may carry skip_if (skip when another rule's signature is present) and group (only
+    the first matching rule in a group runs). Narrow with --rule or --op. Dry-run by
+    default; pass --out NEW --write to write. Never modifies path."""
+    allr = _load_rules()
+    by_name = {r["name"]: r for r in allr}
+    rules = [r for r in allr if r["tool"] == tool and _applicable(r)
+             and (include_unvalidated or r.get("status") == "validated")]
+    if only_rules:
+        want = {x.lower() for x in only_rules}
+        rules = [r for r in rules if r["name"].lower() in want]
+    if only_ops:
+        want = {x.lower() for x in only_ops}
+        rules = [r for r in rules if r["op"].lower() in want]
+    with open(path, "rb") as f:
+        data = bytearray(f.read())
+    print(f"ecukit: {tool} {path}, {len(data)} bytes, {len(rules)} applicable rule(s)",
+          file=sys.stderr, flush=True)
+    print(_WARN_UNVALIDATED, file=sys.stderr)
+    edits, done_groups = [], set()
+    for r in rules:
+        skip = r.get("skip_if")
+        if skip and skip in by_name and _sig(by_name[skip]) in data:
+            print(f"{r['name']}: skipped, marker {skip} is present", file=sys.stderr)
+            continue
+        group = r.get("group")
+        if group and group in done_groups:
+            continue
+        matches = _find_all(data, _sig(r))
+        if not matches:
+            continue
+        expect = bytes.fromhex(r["expect"].replace(" ", "")) if r.get("expect") else None
+        targets = matches if r.get("all") else matches[:1]
+        if not r.get("all") and len(matches) > 1:
+            print(f"{r['name']}: {len(matches)} matches, editing the first only "
+                  f"(0x{matches[0]:X})", file=sys.stderr)
+        applied = False
+        for pos in targets:
+            cand = _collect(data, r["name"], r, pos)
+            if expect is not None and bytes(old for _, _, old, _ in cand) != expect:
+                print(f"{r['name']}: signature at 0x{pos:X} but the bytes it would change "
+                      f"do not match the reference, skipping", file=sys.stderr)
+                continue
+            edits += cand
+            applied = True
+        if group and applied:
+            done_groups.add(group)
+    return _emit(path, out, write, do_fixsum, data, edits, tool)
+
+
+def dpf(path, out, write, do_fixsum, only_rules, only_ops, include_unvalidated):
+    return _apply_tool(path, "dpf", out, write, do_fixsum, only_rules, only_ops,
+                       include_unvalidated)
+
+
+def egr(path, out, write, do_fixsum, only_rules, only_ops, include_unvalidated):
+    return _apply_tool(path, "egr", out, write, do_fixsum, only_rules, only_ops,
+                       include_unvalidated)
+
+
+def immo(path, out, write, do_fixsum, only_rules, only_ops, include_unvalidated):
+    return _apply_tool(path, "immo", out, write, do_fixsum, only_rules, only_ops,
+                       include_unvalidated)
+
+
 def _vbhex(b):
     """VB6/VB.NET Hex(): uppercase, WITHOUT leading zeros."""
     return format(b, "X")
@@ -723,6 +892,39 @@ def main(argv=None):
     x.add_argument("output", help="new file, must not exist")
     dt = sub.add_parser("detect", help="search for known DPF/EGR signatures (read-only)")
     dt.add_argument("file")
+    pf = sub.add_parser("dpf", help="apply DPF-off edits (dry-run unless --write)")
+    pf.add_argument("file")
+    pf.add_argument("--rule", action="append", default=[], metavar="NAME",
+                    help="limit to these rule names; repeatable")
+    pf.add_argument("--op", action="append", default=[], metavar="OP",
+                    help='limit to these ops; repeatable')
+    pf.add_argument("--out", help="new file for the result (required with --write)")
+    pf.add_argument("--write", action="store_true", help="write the result; default is a dry-run")
+    pf.add_argument("--fixsum", action="store_true", help="also correct the EDC16 checksums")
+    pf.add_argument("--include-unvalidated", action="store_true",
+                    help="also apply rules not yet confirmed on a before/after pair")
+    eg = sub.add_parser("egr", help="apply EGR-off edits (dry-run unless --write)")
+    eg.add_argument("file")
+    eg.add_argument("--rule", action="append", default=[], metavar="NAME",
+                    help="limit to these rule names; repeatable")
+    eg.add_argument("--op", action="append", default=[], metavar="OP",
+                    help='limit to these ops, e.g. "EGR off"; repeatable')
+    eg.add_argument("--out", help="new file for the result (required with --write)")
+    eg.add_argument("--write", action="store_true", help="write the result; default is a dry-run")
+    eg.add_argument("--fixsum", action="store_true", help="also correct the EDC16 checksums")
+    eg.add_argument("--include-unvalidated", action="store_true",
+                    help="also apply rules not yet confirmed on a before/after pair")
+    im = sub.add_parser("immo", help="apply immo-off edits (dry-run unless --write)")
+    im.add_argument("file")
+    im.add_argument("--rule", action="append", default=[], metavar="NAME",
+                    help="limit to these rule names; repeatable")
+    im.add_argument("--op", action="append", default=[], metavar="OP",
+                    help='limit to these ops; repeatable')
+    im.add_argument("--out", help="new file for the result (required with --write)")
+    im.add_argument("--write", action="store_true", help="write the result; default is a dry-run")
+    im.add_argument("--fixsum", action="store_true", help="also correct the EDC16 checksums")
+    im.add_argument("--include-unvalidated", action="store_true",
+                    help="also apply rules not yet confirmed on a before/after pair")
     dc = sub.add_parser("dtc", help="detect/remove DTC codes (Bosch ME7/EDC16)")
     dc.add_argument("file")
     dc.add_argument("--type", required=True, choices=["me7", "edc16u", "edc16cp"],
@@ -763,6 +965,8 @@ def main(argv=None):
         p.error("--text cannot be empty, and --limit must be at least 1")
     if a.cmd == "decode" and a.fill > 0xFF:
         p.error("--fill must be between 0 and 0xFF")
+    if a.cmd in ("dpf", "egr", "immo") and a.write and not a.out:
+        p.error("--write needs --out NEW")
     try:
         if a.cmd == "write":
             write(a.input, a.output, a.offset, a.expect, a.data)
@@ -776,6 +980,12 @@ def main(argv=None):
             sum16(a.file, a.offset, a.length)
         elif a.cmd == "detect":
             return detect(a.file)
+        elif a.cmd == "dpf":
+            return dpf(a.file, a.out, a.write, a.fixsum, a.rule, a.op, a.include_unvalidated)
+        elif a.cmd == "egr":
+            return egr(a.file, a.out, a.write, a.fixsum, a.rule, a.op, a.include_unvalidated)
+        elif a.cmd == "immo":
+            return immo(a.file, a.out, a.write, a.fixsum, a.rule, a.op, a.include_unvalidated)
         elif a.cmd == "dtc":
             return dtc(a.file, a.type, a.remove, a.remove_all, a.out)
         elif a.cmd == "find":
