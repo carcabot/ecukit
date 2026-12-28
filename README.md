@@ -3,7 +3,7 @@
 # ecukit
 
 A small command-line toolkit for raw binary files, built for working with ECU images: read and
-edit bytes, compare two dumps, verify and fix checksums, detect or remove DTC codes, and apply DPF-off, EGR-off and immo-off edits. It is
+edit bytes, compare two dumps, verify and fix checksums, detect or remove DTC codes, and apply DPF-off, EGR-off, immo-off and lambda-off edits. It is
 pure Python (standard library only, no packages to install) and runs the same on Linux, macOS and
 Windows. A small windowed app (`ecukit_gui.py`) wraps the common edits for people who do not want a
 command line.
@@ -156,12 +156,14 @@ For Bosch ME7, EDC16U and EDC16CP images. First list what is there:
 
 ```
 $ python3 ecukit.py dtc original.bin --type edc16u
-757 DTC codes:
+757 DTC codes, 708 active:
   P0072
   P0101
-  P0130
+  P0130  (off)
   ...
 ```
+
+A code marked `(off)` has a zero fault-class byte: the ECU no longer stores or reports it.
 
 Then remove one or more codes into a new file:
 
@@ -173,7 +175,8 @@ off.bin
 ```
 
 `--remove-all` removes every detected code. Removal writes `0x00` over each code's fault-class
-byte; the input stays untouched. It does **not** recompute the checksum, so run `fixsum` on the
+byte; the input stays untouched. The code table itself is not erased, so a removed code is still
+listed, now as `(off)`, and the active count drops. It does **not** recompute the checksum, so run `fixsum` on the
 result afterwards. A code is written as `Pxxxx` or as a number. If the image does not match the
 expected layout, it prints "DTC Codes Not Found" and changes nothing.
 
@@ -187,7 +190,10 @@ egr_edc16u1_t2  [egr/EGR off]  8x  P=2038211 (0x1F19C2) ...
 ```
 
 Searches for known DPF/EGR byte signatures and prints what they would change, without touching the
-file. The rules are in `ecu_rules.json`.
+file. The rules are in `ecu_rules.json`. It also carries ECU-identification detectors (`id_*`, tool
+`id`): byte strings that identify a file's ECU family, such as
+`SIEMENS-`, `/EDC17`, `EDC16C39`, `DENSO`, `MAREL0100`, `MJD6`, `EDC15C7`, and the petrol markers
+`ME7.5`, `ME2.8`, `MED911`. These name the ECU but never change bytes.
 
 ### dpf: apply the DPF-off edits
 
@@ -252,6 +258,17 @@ Same shape as `egr`: dry-run unless `--out NEW --write`. Covers the EDC17 and ME
 that writes `00 00 82 12` at a code location identified by its surrounding bytes, mined from several
 real pairs (Citroen, Ford, VAG, VW Golf).
 
+### lambda: apply the lambda/O2-off edits
+
+```
+$ python3 ecukit.py lambda original.bin
+```
+
+Same shape as `egr` and `immo`: dry-run unless `--out NEW --write`. The lambda/O2 edits cover petrol
+ECUs (Bosch ME7, ME7.5, ME2.8, ME7.6.2, MED9.1.1). Their ECU markers are recognised by `detect`
+today; the lambda patch rules are added as they are confirmed on real before/after pairs, so
+`lambda` reports nothing to change until then.
+
 ## A typical workflow
 
 ```
@@ -281,7 +298,7 @@ left uncorrected. `checksum` flags that block as `BAD` and `fixsum` repairs it b
 ## Exit codes
 
 `0` success, `1` error (file, range, `--expect`), `2` bad arguments, `3` files differ (`compare`) /
-wrong sums (`checksum`) / nothing found (`find`, `detect`, `dtc`, `dpf`, `egr`, `immo`), `130` interrupted.
+wrong sums (`checksum`) / nothing found (`find`, `detect`, `dtc`, `dpf`, `egr`, `immo`, `lambda`), `130` interrupted.
 
 ## Tests
 

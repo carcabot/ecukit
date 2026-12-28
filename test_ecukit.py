@@ -102,6 +102,9 @@ class Tests(unittest.TestCase):
                                       "--remove", "P0607", "--out", self.dst), 0)
         out = self.dst.read_bytes()
         self.assertEqual(out[0x1044], 0)                       # flag zeroed
+        self.out.truncate(0); self.out.seek(0)
+        self.assertEqual(self.run_cli("dtc", self.dst, "--type", "edc16u"), 0)
+        self.assertIn("P0607  (off)", self.out.getvalue())     # still listed, marked off
         self.assertEqual(self.src.read_bytes(), bytes(buf))    # input untouched
         self.assertEqual(len(out), len(buf))
 
@@ -121,6 +124,20 @@ class Tests(unittest.TestCase):
         self.assertIn("dpf_off_a", self.out.getvalue())
         self.src.write_bytes(b"\x11" * 64)
         self.assertEqual(self.run_cli("detect", self.src), 3)
+
+    def test_detect_ecu_id(self):
+        self.src.write_bytes(b"\x00" * 16 + b"SIEMENS-" + b"\x00" * 8
+                             + bytes.fromhex("81D41748") + b"\x00" * 8)
+        self.assertEqual(self.run_cli("detect", self.src), 0)
+        self.assertIn("id_siemens", self.out.getvalue())
+        self.assertIn("flap_edc16u34", self.out.getvalue())
+
+    def test_lambda_detector_only(self):
+        # lambda rules are ECU-identification detectors for now, so the command
+        # is accepted and changes nothing until a validated patch rule is added.
+        self.src.write_bytes(b"\xAA" * 64)
+        self.assertEqual(self.run_cli("lambda", self.src), 3)
+        self.assertFalse(self.dst.exists())
 
     def test_dpf(self):
         buf = bytearray(b"\xAA" * 512)

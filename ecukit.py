@@ -470,6 +470,11 @@ def immo(path, out, write, do_fixsum, only_rules, only_ops, include_unvalidated)
                        include_unvalidated)
 
 
+def lambda_off(path, out, write, do_fixsum, only_rules, only_ops, include_unvalidated):
+    return _apply_tool(path, "lambda", out, write, do_fixsum, only_rules, only_ops,
+                       include_unvalidated)
+
+
 def _vbhex(b):
     """VB6/VB.NET Hex(): uppercase, WITHOUT leading zeros."""
     return format(b, "X")
@@ -554,9 +559,17 @@ def _dtc_detect(f, ecu):
     return carb, manuf, flagsstart, lenth, entries
 
 
+def _dtc_active(f, entries):
+    """Codes whose fault-class byte is non-zero, i.e. still monitored by the ECU.
+    Removal zeroes that byte and leaves the code table itself in place, so a
+    switched-off code is still listed but is no longer in this set."""
+    return {c for c, addr in entries if c != 0 and addr < len(f) and f[addr] != 0}
+
+
 def dtc(path, ecu, removes, remove_all, out):
     """Detect and (optionally) remove DTC codes. Removal writes 0x00 to a code's
-    fault-class byte. Does not recompute the checksum (run fixsum afterwards)."""
+    fault-class byte; the code stays in the table and is listed as "(off)".
+    Does not recompute the checksum (run fixsum afterwards)."""
     with open(path, "rb") as fh:
         f = fh.read()
     print(f"ecukit: dtc {path} ({ecu}), {len(f)} bytes", file=sys.stderr, flush=True)
@@ -567,10 +580,11 @@ def dtc(path, ecu, removes, remove_all, out):
     print(f"carb 0x{carb:X}  manufacturer 0x{manuf:X}  flagsstart 0x{flagsstart:X}  "
           f"lenth {lenth}  ({len(entries)} entries)", file=sys.stderr)
     if not removes and not remove_all:
-        uniq = sorted({_pcode(c) for c, _ in entries if c != 0})
-        print(f"{len(uniq)} DTC codes:")
+        active = _dtc_active(f, entries)
+        uniq = sorted({c for c, _ in entries if c != 0})
+        print(f"{len(uniq)} DTC codes, {len(active)} active:")
         for c in uniq:
-            print(f"  {c}")
+            print(f"  {_pcode(c)}" + ("" if c in active else "  (off)"))
         return 0
     if out is None:
         raise ValueError("removal needs --out <new file>")
@@ -927,6 +941,17 @@ def main(argv=None):
     im.add_argument("--fixsum", action="store_true", help="also correct the EDC16 checksums")
     im.add_argument("--include-unvalidated", action="store_true",
                     help="also apply rules not yet confirmed on a before/after pair")
+    la = sub.add_parser("lambda", help="apply lambda/O2-off edits (dry-run unless --write)")
+    la.add_argument("file")
+    la.add_argument("--rule", action="append", default=[], metavar="NAME",
+                    help="limit to these rule names; repeatable")
+    la.add_argument("--op", action="append", default=[], metavar="OP",
+                    help='limit to these ops; repeatable')
+    la.add_argument("--out", help="new file for the result (required with --write)")
+    la.add_argument("--write", action="store_true", help="write the result; default is a dry-run")
+    la.add_argument("--fixsum", action="store_true", help="also correct the EDC16 checksums")
+    la.add_argument("--include-unvalidated", action="store_true",
+                    help="also apply rules not yet confirmed on a before/after pair")
     dc = sub.add_parser("dtc", help="detect/remove DTC codes (Bosch ME7/EDC16)")
     dc.add_argument("file")
     dc.add_argument("--type", required=True, choices=["me7", "edc16u", "edc16cp"],
@@ -967,7 +992,7 @@ def main(argv=None):
         p.error("--text cannot be empty, and --limit must be at least 1")
     if a.cmd == "decode" and a.fill > 0xFF:
         p.error("--fill must be between 0 and 0xFF")
-    if a.cmd in ("dpf", "egr", "immo") and a.write and not a.out:
+    if a.cmd in ("dpf", "egr", "immo", "lambda") and a.write and not a.out:
         p.error("--write needs --out NEW")
     try:
         if a.cmd == "write":
@@ -988,6 +1013,8 @@ def main(argv=None):
             return egr(a.file, a.out, a.write, a.fixsum, a.rule, a.op, a.include_unvalidated)
         elif a.cmd == "immo":
             return immo(a.file, a.out, a.write, a.fixsum, a.rule, a.op, a.include_unvalidated)
+        elif a.cmd == "lambda":
+            return lambda_off(a.file, a.out, a.write, a.fixsum, a.rule, a.op, a.include_unvalidated)
         elif a.cmd == "dtc":
             return dtc(a.file, a.type, a.remove, a.remove_all, a.out)
         elif a.cmd == "find":

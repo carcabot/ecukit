@@ -35,7 +35,8 @@ LANGS = {
         "act_egr": "EGR off",
         "act_immo": "Immo off",
         "act_dtc": "Remove all fault codes (DTC)",
-        "dtc_found": "{n} fault codes (DTC) found",
+        "dtc_found": "{n} active fault codes (DTC)",
+        "dtc_off": "fault codes switched off",
         "working": "Working...",
         "saved": "Saved",
         "saved_msg": "Saved to:\n{path}\n\n{detail}",
@@ -48,7 +49,7 @@ LANGS = {
         "done_edit": "{n} bytes changed. Checksum corrected.",
         "done_dtc": "{n} fault codes removed. Checksum corrected.",
         "recommended": "recommended",
-        "not_available": "not found in this file",
+        "not_available": "no rule for this ECU yet",
         "already_ok": "already correct",
         "hint": "Pick an action above. The result is saved as a new file next to the original, with the checksum corrected. The original file is never changed.",
     },
@@ -71,7 +72,8 @@ LANGS = {
         "act_egr": "EGR off",
         "act_immo": "Immo off",
         "act_dtc": "Șterge toate codurile de eroare (DTC)",
-        "dtc_found": "{n} coduri de eroare (DTC) găsite",
+        "dtc_found": "{n} coduri de eroare (DTC) active",
+        "dtc_off": "coduri de eroare dezactivate",
         "working": "Se lucrează...",
         "saved": "Salvat",
         "saved_msg": "Salvat în:\n{path}\n\n{detail}",
@@ -84,7 +86,7 @@ LANGS = {
         "done_edit": "{n} octeți schimbați. Checksum corectat.",
         "done_dtc": "{n} coduri de eroare șterse. Checksum corectat.",
         "recommended": "recomandat",
-        "not_available": "negăsit în fișier",
+        "not_available": "nicio regulă pentru acest ECU",
         "already_ok": "deja corect",
         "hint": "Alege o acțiune de mai sus. Rezultatul se salvează ca fișier nou lângă original, cu checksum-ul corectat. Originalul nu se modifică.",
     },
@@ -107,7 +109,8 @@ LANGS = {
         "act_egr": "AGR aus",
         "act_immo": "Immo aus",
         "act_dtc": "Alle Fehlercodes (DTC) entfernen",
-        "dtc_found": "{n} Fehlercodes (DTC) gefunden",
+        "dtc_found": "{n} aktive Fehlercodes (DTC)",
+        "dtc_off": "Fehlercodes deaktiviert",
         "working": "Wird bearbeitet...",
         "saved": "Gespeichert",
         "saved_msg": "Gespeichert unter:\n{path}\n\n{detail}",
@@ -120,7 +123,7 @@ LANGS = {
         "done_edit": "{n} Bytes geändert. Prüfsumme korrigiert.",
         "done_dtc": "{n} Fehlercodes entfernt. Prüfsumme korrigiert.",
         "recommended": "empfohlen",
-        "not_available": "in dieser Datei nicht gefunden",
+        "not_available": "keine Regel für dieses Steuergerät",
         "already_ok": "bereits korrekt",
         "hint": "Wähle oben eine Aktion. Das Ergebnis wird als neue Datei neben dem Original gespeichert, mit korrigierter Prüfsumme. Das Original bleibt unverändert.",
     },
@@ -143,7 +146,8 @@ LANGS = {
         "act_egr": "EGR off",
         "act_immo": "Immo off",
         "act_dtc": "Rimuovi tutti i codici errore (DTC)",
-        "dtc_found": "{n} codici errore (DTC) trovati",
+        "dtc_found": "{n} codici errore (DTC) attivi",
+        "dtc_off": "codici errore disattivati",
         "working": "In corso...",
         "saved": "Salvato",
         "saved_msg": "Salvato in:\n{path}\n\n{detail}",
@@ -156,7 +160,7 @@ LANGS = {
         "done_edit": "{n} byte cambiati. Checksum corretto.",
         "done_dtc": "{n} codici errore rimossi. Checksum corretto.",
         "recommended": "consigliato",
-        "not_available": "non trovato nel file",
+        "not_available": "nessuna regola per questa ECU",
         "already_ok": "già corretto",
         "hint": "Scegli un'azione qui sopra. Il risultato è salvato come nuovo file accanto all'originale, con il checksum corretto. L'originale non viene modificato.",
     },
@@ -179,7 +183,8 @@ LANGS = {
         "act_egr": "EGR off",
         "act_immo": "Immo off",
         "act_dtc": "Supprimer tous les codes défaut (DTC)",
-        "dtc_found": "{n} codes défaut (DTC) trouvés",
+        "dtc_found": "{n} codes défaut (DTC) actifs",
+        "dtc_off": "codes défaut désactivés",
         "working": "En cours...",
         "saved": "Enregistré",
         "saved_msg": "Enregistré dans :\n{path}\n\n{detail}",
@@ -192,7 +197,7 @@ LANGS = {
         "done_edit": "{n} octets modifiés. Somme de contrôle corrigée.",
         "done_dtc": "{n} codes défaut supprimés. Somme de contrôle corrigée.",
         "recommended": "recommandé",
-        "not_available": "absent de ce fichier",
+        "not_available": "pas de règle pour ce calculateur",
         "already_ok": "déjà correct",
         "hint": "Choisissez une action ci-dessus. Le résultat est enregistré comme nouveau fichier à côté de l'original, somme de contrôle corrigée. L'original n'est pas modifié.",
     },
@@ -215,7 +220,8 @@ LANGS = {
         "act_egr": "EGR off",
         "act_immo": "Immo off",
         "act_dtc": "Eliminar todos los códigos de avería (DTC)",
-        "dtc_found": "{n} códigos de avería (DTC) encontrados",
+        "dtc_found": "{n} códigos de avería (DTC) activos",
+        "dtc_off": "códigos de avería desactivados",
         "working": "Trabajando...",
         "saved": "Guardado",
         "saved_msg": "Guardado en:\n{path}\n\n{detail}",
@@ -228,7 +234,7 @@ LANGS = {
         "done_edit": "{n} bytes cambiados. Checksum corregido.",
         "done_dtc": "{n} códigos de avería eliminados. Checksum corregido.",
         "recommended": "recomendado",
-        "not_available": "no está en este archivo",
+        "not_available": "aún sin regla para esta centralita",
         "already_ok": "ya correcto",
         "hint": "Elige una acción arriba. El resultado se guarda como un archivo nuevo junto al original, con el checksum corregido. El original no se modifica.",
     },
@@ -478,7 +484,7 @@ class App:
         data = bytearray(self.data)
         regs = list(ecukit.regions(data))
         bad = sum(1 for s, e, c in regs if ecukit.block_sum(data, s, e) != ecukit.GOOD_SUM)
-        dtc_type, dtc_n = self._dtc_probe(bytes(data))
+        dtc_type, dtc_n, self.dtc_table = self._dtc_probe(bytes(data))
         adv = self.adv.get()
 
         self._render_info(data, regs, bad, dtc_n)
@@ -514,6 +520,8 @@ class App:
             self._dot(row, FAINT, self.t("checksum_none"))
         if dtc_n:
             self._dot(row, ACCENT, self.t("dtc_found", n=dtc_n), padx=(28, 0))
+        elif self.dtc_table:
+            self._dot(row, GREEN, self.t("dtc_off"), padx=(28, 0))
 
     def _dot(self, parent, color, text, padx=(0, 0)):
         cell = tk.Frame(parent, bg=CARD)
@@ -537,7 +545,8 @@ class App:
             ("egr", self.t("act_egr"), egr_ok, self.t("not_available")),
             ("dpf", self.t("act_dpf"), dpf_ok, self.t("not_available")),
             ("immo", self.t("act_immo"), immo_ok, self.t("not_available")),
-            ("dtc", self.t("act_dtc"), dtc_n > 0, self.t("not_available")),
+            ("dtc", self.t("act_dtc"), dtc_n > 0,
+             self.t("dtc_off") if self.dtc_table else self.t("not_available")),
             ("fixsum", self.t("act_fixsum"), fix_ok,
              self.t("already_ok") if regs else self.t("not_available")),
         ]
@@ -588,12 +597,11 @@ class App:
         for ecu in ("edc16u", "edc16cp", "me7"):
             try:
                 *_, entries = ecukit._dtc_detect(data, ecu)
-                codes = {c for c, _ in entries if c}
-                if codes:
-                    return ecu, len(codes)
+                if any(c for c, _ in entries):
+                    return ecu, len(ecukit._dtc_active(data, entries)), True
             except Exception:
                 continue
-        return None, 0
+        return None, 0, False
 
     def do(self, op, dtc_type):
         try:
